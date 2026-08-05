@@ -91,6 +91,11 @@ def download_sigmine(uf: str = "MG") -> gpd.GeoDataFrame:
     # Limpar colunas
     gdf.columns = [c.upper() for c in gdf.columns]
 
+    # Remover coluna 'fid' do GeoJSON (conflita com FID interno do GPKG)
+    fid_cols = [c for c in gdf.columns if c.lower() == "fid"]
+    if fid_cols:
+        gdf = gdf.drop(columns=fid_cols)
+
     # Reset index para evitar FID duplicado ao salvar
     gdf = gdf.reset_index(drop=True)
 
