@@ -46,17 +46,18 @@ TRANSLATIONS = {
     "low":               {"en": "Low",     "pt": "Baixa"},
     "stations":          {"en": "stations","pt": "estações"},
     "nav_title":         {"en": "🧭 Navigate the Analysis",  "pt": "🧭 Navegue pela Análise"},
-    "nav_explore_title": {"en": "📈 Exploration",            "pt": "📈 Exploração"},
+    "nav_overview":      {"en": "Overview",                  "pt": "Visão Geral"},
+    "nav_explore_title": {"en": "Exploration",               "pt": "Exploração"},
     "nav_explore_desc": {
         "en": "Time series of 13 water quality parameters across 146 stations, segmented by mining pressure group.",
         "pt": "Séries temporais de 13 parâmetros de qualidade da água em 146 estações, segmentadas por grupo de pressão minerária.",
     },
-    "nav_corr_title":    {"en": "🔗 Correlations", "pt": "🔗 Correlações"},
+    "nav_corr_title":    {"en": "Correlations", "pt": "Correlações"},
     "nav_corr_desc": {
         "en": "Spearman ρ heatmap between water quality parameters and ANM mining pressure metrics at 10, 25, and 50 km radii.",
         "pt": "Heatmap de ρ de Spearman entre parâmetros de qualidade da água e métricas de pressão minerária ANM a 10, 25 e 50 km.",
     },
-    "nav_model_title":   {"en": "🤖 Predictive Model", "pt": "🤖 Modelo Preditivo"},
+    "nav_model_title":   {"en": "Predictive Model", "pt": "Modelo Preditivo"},
     "nav_model_desc": {
         "en": "Random Forest predicting manganese concentrations from mining pressure and seasonality. Cross-validated R²=0.35.",
         "pt": "Random Forest predizendo concentrações de manganês a partir de pressão minerária e sazonalidade. R² validado=0.35.",

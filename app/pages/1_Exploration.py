@@ -12,20 +12,14 @@ import pandas as pd
 import numpy as np
 import plotly.graph_objects as go
 import plotly.express as px
-from i18n import t, lang_selector
-
-st.set_page_config(page_title="Exploration — Rio das Velhas", page_icon="📈", layout="wide")
+from i18n import t
+from theme import (
+    BG, BG_CARD, BORDER, TEXT_1, TEXT_2, TEXT_3,
+    ACCENT, ACCENT_WATER, GROUP_COLORS,
+    plotly_layout_defaults, plotly_axis_defaults,
+)
 
 DATA_DIR = Path(__file__).parent.parent.parent / "data" / "processed"
-
-# ─── Palette ──────────────────────────────────────────────────────────────────
-BG       = "#0F1419"
-BG_CARD  = "#1A1F2E"
-BORDER   = "#2A3142"
-TEXT_1   = "#F1F5F9"
-TEXT_2   = "#94A3B8"
-TEXT_3   = "#64748B"
-ACCENT   = "#00D4FF"
 
 PARAM_LABELS = {
     "mn_total":      "Mn total [mg/L]",
@@ -43,33 +37,8 @@ PARAM_LABELS = {
     "nitrato":       "Nitrate [mg/L]",
 }
 
-GROUP_COLORS = {"alta": "#EF4444", "media": "#F59E0B", "baixa": "#22C55E"}
 
-# ─── CSS ──────────────────────────────────────────────────────────────────────
-st.markdown(f"""
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-html, body, [class*="css"] {{ font-family: 'Inter', sans-serif !important; }}
-#MainMenu {{ visibility: hidden; }} footer {{ visibility: hidden; }}
-
-.page-title {{ font-size: 1.9rem; font-weight: 800; color: {TEXT_1}; margin-bottom: 0.25rem; }}
-.page-sub   {{ font-size: 0.9rem;  color: {TEXT_3}; margin-bottom: 1.5rem; }}
-
-.stat-box {{
-    background: {BG_CARD};
-    border: 1px solid {BORDER};
-    border-radius: 10px;
-    padding: 10px 14px;
-    margin: 6px 0;
-    font-size: 0.82rem;
-}}
-</style>
-""", unsafe_allow_html=True)
-
-
-# ─── Language + Data ──────────────────────────────────────────────────────────
-lang_selector()
-
+# ─── Data ─────────────────────────────────────────────────────────────────────
 @st.cache_data
 def load_data():
     df = pd.read_parquet(DATA_DIR / "igam_clean.parquet")
@@ -163,16 +132,15 @@ for grp in ["alta", "media", "baixa"]:
         mode="lines+markers",
         name=f"{group_label(grp)} {t('pressure_label').lower()}",
         line=dict(color=GROUP_COLORS[grp], width=2.5),
-        marker=dict(size=7, symbol="circle", line=dict(width=1.5, color=BG)),
+        marker=dict(size=7, symbol="circle", line=dict(width=1.5, color=BG_CARD)),
         customdata=sub["n"],
         hovertemplate="<b>%{x}</b><br>Median: %{y:.4f}<br>n = %{customdata}<extra></extra>",
     ))
 
 fig_ts.update_layout(
-    title=dict(text=f"{t('annual_median')} — {param_label}", font=dict(size=14, color=TEXT_2)),
-    xaxis=dict(title=t("year"), gridcolor=BORDER, color=TEXT_2, tickformat="d", showgrid=True),
-    yaxis=dict(title=param_label, gridcolor=BORDER, color=TEXT_2, type="log" if log_y else "linear"),
-    plot_bgcolor=BG, paper_bgcolor=BG,
+    title=dict(text=f"{t('annual_median')} — {param_label}", font=dict(size=14, color=TEXT_1)),
+    xaxis=dict(title=t("year"), tickformat="d", showgrid=True, **plotly_axis_defaults()),
+    yaxis=dict(title=param_label, type="log" if log_y else "linear", **plotly_axis_defaults()),
     legend=dict(
         bgcolor=BG_CARD, bordercolor=BORDER, borderwidth=1,
         font=dict(color=TEXT_2, size=12),
@@ -180,9 +148,10 @@ fig_ts.update_layout(
     ),
     hovermode="x unified",
     margin=dict(l=10, r=10, t=50, b=10), height=360,
+    **plotly_layout_defaults(),
 )
 
-st.plotly_chart(fig_ts, use_container_width=True)
+st.plotly_chart(fig_ts, width="stretch")
 
 
 # ─── Distribution + stats ────────────────────────────────────────────────────
@@ -197,7 +166,7 @@ with box_col:
 
     fig_box = px.box(
         df_box, x="Group", y=param, color="Group",
-        color_discrete_map={t("high"): "#EF4444", t("medium"): "#F59E0B", t("low"): "#22C55E"},
+        color_discrete_map={t("high"): GROUP_COLORS["alta"], t("medium"): GROUP_COLORS["media"], t("low"): GROUP_COLORS["baixa"]},
         category_orders={"Group": [t("low"), t("medium"), t("high")]},
         points="outliers",
         labels={param: param_label, "Group": t("pressure_group")},
@@ -206,14 +175,14 @@ with box_col:
     )
     fig_box.update_traces(marker=dict(opacity=0.4, size=4), boxmean="sd")
     fig_box.update_layout(
-        plot_bgcolor=BG, paper_bgcolor=BG,
-        title=dict(font=dict(size=13, color=TEXT_2)),
-        xaxis=dict(gridcolor=BORDER, color=TEXT_2),
-        yaxis=dict(gridcolor=BORDER, color=TEXT_2),
+        title=dict(font=dict(size=13, color=TEXT_1)),
+        xaxis=plotly_axis_defaults(),
+        yaxis=plotly_axis_defaults(),
         showlegend=False,
         margin=dict(l=10, r=10, t=45, b=10), height=340,
+        **plotly_layout_defaults(),
     )
-    st.plotly_chart(fig_box, use_container_width=True)
+    st.plotly_chart(fig_box, width="stretch")
 
 with stat_col:
     st.markdown(
@@ -251,10 +220,10 @@ with stat_col:
         med_alta  = stats_df.loc["alta", "median"]
         if pd.notna(med_baixa) and pd.notna(med_alta) and med_baixa > 0:
             ratio = med_alta / med_baixa
-            ratio_color = "#EF4444" if ratio > 1 else "#22C55E"
+            ratio_color = GROUP_COLORS["alta"] if ratio > 1 else GROUP_COLORS["baixa"]
             st.markdown(
-                f'<div class="stat-box" style="border-left:3px solid #7B61FF">'
-                f'<div style="font-weight:600;color:#A78BFA;font-size:0.8rem">{t("high_low_ratio")}</div>'
+                f'<div class="stat-box" style="border-left:3px solid {ACCENT_WATER}">'
+                f'<div style="font-weight:600;color:{ACCENT_WATER};font-size:0.8rem">{t("high_low_ratio")}</div>'
                 f'<div style="color:{ratio_color};font-size:1.3rem;font-weight:700;margin-top:4px">'
                 f'{ratio:.2f}×</div>'
                 f'<div style="color:{TEXT_3};font-size:0.72rem">{t("median_compare")}</div>'

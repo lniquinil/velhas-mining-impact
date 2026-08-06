@@ -12,43 +12,26 @@ import numpy as np
 import plotly.express as px
 import plotly.graph_objects as go
 from scipy import stats
-from i18n import t, lang_selector
-
-st.set_page_config(page_title="Correlations — Rio das Velhas", page_icon="🔗", layout="wide")
+from i18n import t
+from theme import (
+    BG, BG_CARD, BORDER, TEXT_1, TEXT_2, TEXT_3,
+    ACCENT, ACCENT_WATER, GROUP_COLORS,
+    plotly_layout_defaults, plotly_axis_defaults,
+)
 
 DATA_DIR = Path(__file__).parent.parent.parent / "data" / "processed"
 
-# ─── Palette ──────────────────────────────────────────────────────────────────
-BG       = "#0F1419"
-BG_CARD  = "#1A1F2E"
-BORDER   = "#2A3142"
-TEXT_1   = "#F1F5F9"
-TEXT_2   = "#94A3B8"
-TEXT_3   = "#64748B"
-
 PARAM_LABELS = {
-    "mn_total":      "Mn total",
-    "fe_diss":       "Fe dissolved",
-    "fe_total":      "Fe total",
-    "turbidez":      "Turbidity",
-    "ph":            "pH",
-    "od":            "Dissolved O₂",
-    "condutividade": "Conductivity",
-    "sst":           "TSS",
-    "al_diss":       "Al dissolved",
-    "as_total":      "As total",
-    "dbo":           "BOD",
-    "p_total":       "Total P",
-    "nitrato":       "Nitrate",
+    "mn_total": "Mn total", "fe_diss": "Fe dissolved", "fe_total": "Fe total",
+    "turbidez": "Turbidity", "ph": "pH", "od": "Dissolved O₂",
+    "condutividade": "Conductivity", "sst": "TSS", "al_diss": "Al dissolved",
+    "as_total": "As total", "dbo": "BOD", "p_total": "Total P", "nitrato": "Nitrate",
 }
 
 PRESSURE_LABELS = {
-    "n_processos_10km": "# Proc. 10 km",
-    "n_processos_25km": "# Proc. 25 km",
-    "n_processos_50km": "# Proc. 50 km",
-    "area_ha_10km":     "Area (ha) 10 km",
-    "area_ha_25km":     "Area (ha) 25 km",
-    "area_ha_50km":     "Area (ha) 50 km",
+    "n_processos_10km": "# Proc. 10 km", "n_processos_25km": "# Proc. 25 km",
+    "n_processos_50km": "# Proc. 50 km", "area_ha_10km": "Area (ha) 10 km",
+    "area_ha_25km": "Area (ha) 25 km", "area_ha_50km": "Area (ha) 50 km",
 }
 
 PRESSURE_COL_ORDER = [
@@ -56,32 +39,8 @@ PRESSURE_COL_ORDER = [
     "area_ha_10km", "area_ha_25km", "area_ha_50km",
 ]
 
-# ─── CSS ──────────────────────────────────────────────────────────────────────
-st.markdown(f"""
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-html, body, [class*="css"] {{ font-family: 'Inter', sans-serif !important; }}
-#MainMenu {{ visibility: hidden; }} footer {{ visibility: hidden; }}
 
-.page-title {{ font-size: 1.9rem; font-weight: 800; color: {TEXT_1}; margin-bottom: 0.25rem; }}
-.page-sub   {{ font-size: 0.9rem;  color: {TEXT_3}; margin-bottom: 1.5rem; }}
-
-.corr-card {{
-    background: {BG_CARD};
-    border: 1px solid {BORDER};
-    border-radius: 10px;
-    padding: 9px 13px;
-    margin: 5px 0;
-    font-size: 0.82rem;
-    line-height: 1.5;
-}}
-</style>
-""", unsafe_allow_html=True)
-
-
-# ─── Language + Data ──────────────────────────────────────────────────────────
-lang_selector()
-
+# ─── Data ─────────────────────────────────────────────────────────────────────
 @st.cache_data
 def load_corr():
     df = pd.read_parquet(DATA_DIR / "correlations.parquet")
@@ -121,19 +80,18 @@ fig_heat = px.imshow(
     pivot,
     color_continuous_scale=[
         [0.0,  "#7C1111"],
-        [0.35, "#2A3142"],
-        [0.5,  BG],
-        [0.65, "#2A3142"],
+        [0.35, "#D4DDD0"],
+        [0.5,  "#F5F7F2"],
+        [0.65, "#D4DDD0"],
         [1.0,  "#065F46"],
     ],
     zmin=-0.5, zmax=0.5, text_auto=".2f", aspect="auto",
 )
 fig_heat.update_traces(
-    textfont=dict(size=11),
+    textfont=dict(size=11, color=TEXT_1),
     hovertemplate="<b>%{y}</b><br>%{x}<br>ρ = <b>%{z:.3f}</b><extra></extra>",
 )
 fig_heat.update_layout(
-    plot_bgcolor=BG, paper_bgcolor=BG,
     xaxis=dict(color=TEXT_2, tickfont=dict(size=10), side="bottom"),
     yaxis=dict(color=TEXT_2, tickfont=dict(size=11)),
     coloraxis_colorbar=dict(
@@ -141,8 +99,9 @@ fig_heat.update_layout(
         tickvals=[-0.4, -0.2, 0, 0.2, 0.4],
     ),
     margin=dict(l=10, r=10, t=20, b=10), height=420,
+    **plotly_layout_defaults(),
 )
-st.plotly_chart(fig_heat, use_container_width=True)
+st.plotly_chart(fig_heat, width="stretch")
 
 
 # ─── Key findings ─────────────────────────────────────────────────────────────
@@ -154,7 +113,7 @@ top_pos = sig.nlargest(5, "rho")
 top_neg = sig.nsmallest(5, "rho")
 
 def render_corr_card(row, positive: bool):
-    c = "#22C55E" if positive else "#EF4444"
+    c = GROUP_COLORS["baixa"] if positive else GROUP_COLORS["alta"]
     sign = "+" if row["rho"] > 0 else ""
     pval = row["pval"]
     pval_text = "< 0.001" if pval < 0.001 else f"= {pval:.4f}"
@@ -163,7 +122,7 @@ def render_corr_card(row, positive: bool):
         f'<b style="color:{c}">ρ = {sign}{row["rho"]:.3f}</b>&nbsp;&nbsp;'
         f'<span style="color:{TEXT_1}">{row["param_label"]}</span>'
         f'<span style="color:{TEXT_3}"> × {row["pressao_label"]}</span>'
-        f'<br><span style="color:#374151;font-size:0.73rem">n = {int(row["n"]):,} &nbsp;|&nbsp; p {pval_text}</span>'
+        f'<br><span style="color:{TEXT_3};font-size:0.73rem">n = {int(row["n"]):,} &nbsp;|&nbsp; p {pval_text}</span>'
         f'</div>',
         unsafe_allow_html=True
     )
@@ -225,22 +184,26 @@ else:
 
     fig_sc = px.scatter(
         df_sc, x=sel_pressure, y=sel_param, color="Group",
-        color_discrete_map={t("high"): "#EF4444", t("medium"): "#F59E0B", t("low"): "#22C55E"},
+        color_discrete_map={
+            t("high"): GROUP_COLORS["alta"],
+            t("medium"): GROUP_COLORS["media"],
+            t("low"): GROUP_COLORS["baixa"],
+        },
         labels={
-            sel_param:    PARAM_LABELS.get(sel_param, sel_param),
+            sel_param: PARAM_LABELS.get(sel_param, sel_param),
             sel_pressure: PRESSURE_LABELS.get(sel_pressure, sel_pressure),
         },
         opacity=0.45,
-        trendline="ols", trendline_scope="overall", trendline_color_override="#00D4FF",
+        trendline="ols", trendline_scope="overall", trendline_color_override=ACCENT_WATER,
         log_x=log_x, log_y=log_y,
         title=f"ρ = {rho:+.3f}  (p {pval_str})  ·  n = {len(df_sc):,}",
     )
     fig_sc.update_layout(
-        plot_bgcolor=BG, paper_bgcolor=BG,
         title=dict(font=dict(size=13, color=TEXT_1)),
-        xaxis=dict(gridcolor=BORDER, color=TEXT_2),
-        yaxis=dict(gridcolor=BORDER, color=TEXT_2),
+        xaxis=plotly_axis_defaults(),
+        yaxis=plotly_axis_defaults(),
         legend=dict(bgcolor=BG_CARD, bordercolor=BORDER, borderwidth=1, font=dict(color=TEXT_2, size=11)),
         margin=dict(l=10, r=10, t=45, b=10), height=420,
+        **plotly_layout_defaults(),
     )
-    st.plotly_chart(fig_sc, use_container_width=True)
+    st.plotly_chart(fig_sc, width="stretch")
