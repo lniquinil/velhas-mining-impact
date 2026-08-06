@@ -4,7 +4,7 @@
 
 This project crosses **18 years of water quality monitoring data** (2007–2025) from IGAM with **mining concession records** from ANM/SIGMINE to quantify the spatial and temporal relationship between mining pressure and water quality across the Rio das Velhas watershed in Minas Gerais, Brazil.
 
-> 🌐 **[Live App →](#)** *(Streamlit Cloud — link TBD)*
+> 🌐 **[Live App →](https://velhas-mining-impact-ogew2hj2hfjtymp9sqsr8f.streamlit.app)** 
 
 ---
 
