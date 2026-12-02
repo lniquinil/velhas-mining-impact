@@ -1,116 +1,118 @@
 # -*- coding: utf-8 -*-
 """
-Download processos minerários de MG via ANM SIGMINE FeatureServer REST API.
-Usa paginação (1000 features/request) e salva em GeoPackage.
+Baixa os processos minerários de MG (ANM/SIGMINE) e salva em GeoPackage.
+
+Os registros são pedidos por OBJECTID, não por página (resultOffset): a versão
+paginada salvou 51 cópias dos mesmos 1.000 processos. O arquivo só é substituído
+se tudo o que o servidor anunciou tiver chegado, sem repetição.
 
 Fonte: https://geo.anm.gov.br/arcgis/rest/services/SIGMINE/dados_anm/FeatureServer/0
 """
 
-import requests
-import geopandas as gpd
-import pandas as pd
-from shapely.geometry import shape
-import json
+import sys
 import time
 from pathlib import Path
 
-# ── Configurações ────────────────────────────────────────────────────────────
+import geopandas as gpd
+import requests
+import truststore
+
+# Usa os certificados do sistema operacional; a verificação continua ligada.
+truststore.inject_into_ssl()
+
 BASE_URL = (
     "https://geo.anm.gov.br/arcgis/rest/services/SIGMINE/dados_anm/FeatureServer/0/query"
 )
-OUTPUT_DIR = Path("data/raw/anm")
-OUTPUT_FILE = OUTPUT_DIR / "sigmine_MG.gpkg"
-PAGE_SIZE = 1000
-UF_FILTER = "MG"
-
-# ── Funções ──────────────────────────────────────────────────────────────────
-def get_feature_count(uf: str) -> int:
-    params = {
-        "where": f"UF='{uf}'",
-        "returnCountOnly": "true",
-        "f": "json",
-    }
-    r = requests.get(BASE_URL, params=params, timeout=30)
-    r.raise_for_status()
-    return r.json()["count"]
+OUTPUT_FILE = Path(__file__).resolve().parent.parent / "data/raw/anm/sigmine_MG.gpkg"
+LAYER = "processos_minerarios"
+UF = "MG"
+BATCH_SIZE = 500
+MAX_TRIES = 5
 
 
-def fetch_page(uf: str, offset: int, page_size: int) -> list[dict]:
-    params = {
-        "where": f"UF='{uf}'",
+def query(params: dict) -> dict:
+    """Consulta a API com novas tentativas. Falha de vez = exceção, nunca lacuna."""
+    for attempt in range(1, MAX_TRIES + 1):
+        try:
+            r = requests.post(BASE_URL, data=params, timeout=120)
+            r.raise_for_status()
+            data = r.json()
+            # O ArcGIS devolve erros com status HTTP 200
+            if "error" in data:
+                raise RuntimeError(f"Erro da API: {data['error']}")
+            return data
+        except (requests.RequestException, ValueError, RuntimeError) as e:
+            if attempt == MAX_TRIES:
+                raise
+            print(f"  tentativa {attempt} falhou ({e}); repetindo...")
+            time.sleep(2**attempt)
+
+
+def fetch_ids(uf: str) -> list[int]:
+    data = query({"where": f"UF='{uf}'", "returnIdsOnly": "true", "f": "json"})
+    return sorted(data["objectIds"])
+
+
+def fetch_batch(ids: list[int]) -> list[dict]:
+    data = query({
+        "objectIds": ",".join(map(str, ids)),
         "outFields": "*",
         "returnGeometry": "true",
-        "outSR": "4326",  # WGS84 — compatível com Folium
-        "resultOffset": offset,
-        "resultRecordCount": page_size,
+        "outSR": "4326",
         "f": "geojson",
-    }
-    r = requests.get(BASE_URL, params=params, timeout=60)
-    r.raise_for_status()
-    data = r.json()
+    })
     return data.get("features", [])
 
 
-def download_sigmine(uf: str = "MG") -> gpd.GeoDataFrame:
-    total = get_feature_count(uf)
-    print(f"Total de processos em {uf}: {total:,}")
+def validate(received_ids: list[int], expected_ids: list[int]) -> None:
+    """Exige exatamente os registros anunciados, cada um uma única vez."""
+    if len(received_ids) != len(set(received_ids)):
+        raise ValueError(
+            f"Registros repetidos: {len(received_ids):,} recebidos, "
+            f"{len(set(received_ids)):,} distintos"
+        )
+    missing = set(expected_ids) - set(received_ids)
+    extra = set(received_ids) - set(expected_ids)
+    if missing or extra:
+        raise ValueError(f"Faltam {len(missing):,} registros; sobram {len(extra):,}")
 
-    all_features = []
-    offset = 0
-    page = 1
-    total_pages = (total // PAGE_SIZE) + 1
 
-    while offset < total:
-        print(f"  Pagina {page}/{total_pages} (offset={offset})...", end=" ")
-        try:
-            features = fetch_page(uf, offset, PAGE_SIZE)
-            all_features.extend(features)
-            print(f"ok ({len(features)} features)")
-        except Exception as e:
-            print(f"RETRY: {e}")
-            time.sleep(5)
-            try:
-                features = fetch_page(uf, offset, PAGE_SIZE)
-                all_features.extend(features)
-                print(f"ok (retry: {len(features)} features)")
-            except Exception as e2:
-                print(f"ERRO permanente no offset {offset}: {e2}")
-                offset += PAGE_SIZE
-                page += 1
-                continue
+def download(uf: str = UF) -> gpd.GeoDataFrame:
+    ids = fetch_ids(uf)
+    if not ids:
+        raise ValueError(f"Nenhum processo encontrado para {uf}")
+    print(f"Processos em {uf}: {len(ids):,}")
 
-        offset += PAGE_SIZE
-        page += 1
-        time.sleep(0.3)  # ser gentil com o servidor
+    features = []
+    for i in range(0, len(ids), BATCH_SIZE):
+        features.extend(fetch_batch(ids[i:i + BATCH_SIZE]))
+        print(f"  {len(features):,}/{len(ids):,}", flush=True)
+        time.sleep(0.3)  # não sobrecarregar o servidor
 
-    print(f"\nTotal de features coletadas: {len(all_features):,}")
+    validate([f["properties"]["OBJECTID"] for f in features], ids)
 
-    # Converter para GeoDataFrame
-    gdf = gpd.GeoDataFrame.from_features(all_features, crs="EPSG:4326")
-
-    # Limpar colunas
-    gdf.columns = [c.upper() for c in gdf.columns]
-
-    # Remover coluna 'fid' do GeoJSON (conflita com FID interno do GPKG)
-    fid_cols = [c for c in gdf.columns if c.lower() == "fid"]
-    if fid_cols:
-        gdf = gdf.drop(columns=fid_cols)
-
-    # Reset index para evitar FID duplicado ao salvar
-    gdf = gdf.reset_index(drop=True)
-
-    # Salvar
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    gdf.to_file(OUTPUT_FILE, driver="GPKG", layer="processos_minerarios")
-    print(f"Salvo em: {OUTPUT_FILE}")
-    print(f"Colunas: {list(gdf.columns)}")
-    print(f"\nFases presentes:")
-    print(gdf["FASE"].value_counts().to_string())
-
+    gdf = gpd.GeoDataFrame.from_features(features, crs="EPSG:4326")
+    gdf = gdf.rename(columns={c: c.upper() for c in gdf.columns if c != "geometry"})
     return gdf
 
 
+def save(gdf: gpd.GeoDataFrame, path: Path = OUTPUT_FILE) -> None:
+    """Grava num arquivo temporário e troca no final: nunca deixa um pela metade."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.stem + "_tmp.gpkg")
+    tmp.unlink(missing_ok=True)
+    gdf.to_file(tmp, driver="GPKG", layer=LAYER)
+    tmp.replace(path)
+
+
+def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    gdf = download()
+    save(gdf)
+    print(f"\nSalvo: {OUTPUT_FILE} ({len(gdf):,} registros, "
+          f"{gdf['PROCESSO'].nunique():,} processos distintos)")
+    print(gdf["FASE"].value_counts().to_string())
+
+
 if __name__ == "__main__":
-    gdf = download_sigmine(UF_FILTER)
-    print("\nPrimerias linhas:")
-    print(gdf[["PROCESSO", "FASE", "SUBS", "AREA_HA", "ANO"]].head(10).to_string())
+    main()
